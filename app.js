@@ -1,8 +1,10 @@
 "use strict";
 {
 const $ = id => document.getElementById(id);
-const SYMS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "PAXGUSDT"];
-const SYMNAME = s => s === "PAXGUSDT" ? "PAXG/USDT (ذهب)" : s.replace("USDT", "/USDT");
+// أسواق "gh": يجلبها الماسح الآلي على GitHub كل ساعة (الذهب والمؤشرات والنفط). الباقي من Binance مباشرة.
+const GH = { XAUUSD: "الذهب XAU/USD", US30: "داو جونز US30", NAS100: "ناسداك NAS100", WTI: "النفط WTI" };
+const SYMS = [...Object.keys(GH), "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT"];
+const SYMNAME = s => GH[s] || s.replace("USDT", "/USDT");
 const DEF = { threshold: 0.35, min_agree: 4, max_opposing: 1, use_htf_filter: true, htf_factor: 4,
   weights: { classic_trend: 1.5, momentum: 1, mean_reversion: 0.7, smc_ict: 1.5, price_action: 1, ichimoku: 1, volume_flow: 0.8, supertrend: 1.2, dow_theory: 1 },
   risk: { risk_per_trade_pct: 1, atr_sl_mult: 2, reward_risk: 2, breakeven_at_r: 1, max_bars_in_trade: 72, max_daily_loss_pct: 3, max_leverage: 3, fee_pct: 0.05, slippage_pct: 0.02 } };
@@ -18,7 +20,21 @@ function toast(m, ms = 3000) { const t = $("toast"); t.textContent = m; t.style.
 
 // ===== البيانات من Binance (بدون مفاتيح) =====
 const HOSTS = ["https://data-api.binance.vision", "https://api.binance.com", "https://api1.binance.com"];
+// بيانات الذهب والمؤشرات والنفط من ملفات الماسح على نفس الموقع. 4h تُبنى من 1h، و15m غير متاحة
+async function ghKlines(sym, tf, total) {
+  const src = tf === "1d" ? "1d" : "1h", r = await fetch(`data/${sym}_${src}.json?t=${Math.floor(Date.now() / 300000)}`);
+  if (!r.ok) throw new Error("nodata");
+  let D = await r.json();
+  if (tf === "4h") { const G = { t: [], o: [], h: [], l: [], c: [], v: [] }; let g = null;
+    D.t.forEach((t, i) => { const b = Math.floor(t / 144e5);
+      if (b !== g) { g = b; G.t.push(b * 144e5); G.o.push(D.o[i]); G.h.push(D.h[i]); G.l.push(D.l[i]); G.c.push(D.c[i]); G.v.push(D.v[i]); }
+      else { const k = G.t.length - 1; G.h[k] = Math.max(G.h[k], D.h[i]); G.l[k] = Math.min(G.l[k], D.l[i]); G.c[k] = D.c[i]; G.v[k] += D.v[i]; } });
+    if (G.t.length && G.t.at(-1) + 144e5 > Date.now()) for (const k in G) G[k].pop();
+    D = G; }
+  const s = Math.max(0, D.t.length - total), o = {}; for (const k in D) o[k] = D[k].slice(s); return o;
+}
 async function klines(sym, tf, total = 1500) {
+  if (GH[sym]) return ghKlines(sym, tf === "15m" ? "1h" : tf, total);
   let end = null, rows = [];
   while (rows.length < total) {
     const q = `/api/v3/klines?symbol=${sym}&interval=${tf}&limit=1000` + (end ? `&endTime=${end}` : "");
@@ -46,6 +62,22 @@ async function notify(title, body) {
     try { await fetch(`https://api.telegram.org/bot${encodeURIComponent(tg.token)}/sendMessage?chat_id=${encodeURIComponent(tg.chat)}&text=${encodeURIComponent(title + "\n" + body)}`, { mode: "no-cors" }); } catch {} }
 }
 
+// تنبيه عند فرصة كاملة الشروط، أو عند توافق عدد كبير من المدارس (مرة واحدة لكل شمعة واتجاه)
+function alertCheck(sym, D, A, c) {
+  const n = store.get("alertN", 5), t = D.t[A.i], sd = A.atr * c.risk.atr_sl_mult;
+  const plan = d => `الدخول ${fmt(A.price)} | الوقف ${fmt(A.price - d * sd)} | الهدف ${fmt(A.price + d * sd * c.risk.reward_risk)}`;
+  if (A.fresh) { const k = `al:${sym}:${t}:s`; if (!store.get(k)) { store.set(k, 1);
+    notify(`${A.fresh > 0 ? "🟢 فرصة شراء" : "🔴 فرصة بيع"} — ${SYMNAME(sym)}`, plan(A.fresh)); } return; }
+  const ag = Math.max(A.aL, A.aS), d = A.aL >= A.aS ? 1 : -1;
+  if (ag >= n) { const k = `al:${sym}:${t}:${d}`; if (!store.get(k)) { store.set(k, 1);
+    notify(`📊 ${ag} مدارس تتفق على ${d > 0 ? "الشراء" : "البيع"} — ${SYMNAME(sym)}`, `قوة التوافق ${A.score.toFixed(2)} | ${plan(d)}`); } }
+}
+// مراقبة كل الأسواق في الخلفية والتطبيق مفتوح (كل 5 دقائق)
+async function watchAll() {
+  for (const s of SYMS) { if (s === $("sym").value) continue;
+    try { const c = effCfg(s + "|" + $("tf").value), D = await klines(s, $("tf").value, 1000); alertCheck(s, D, analyze(D, c), c); } catch {} }
+}
+
 // ===== شاشة الإشارة =====
 let lastA = null, busy = false;
 async function refresh(silent) {
@@ -54,15 +86,15 @@ async function refresh(silent) {
     const k = key(), c = effCfg(k), D = await klines($("sym").value, $("tf").value, 1500), A = analyze(D, c); lastA = A;
     renderSignal(A, c, D);
     paperStep(D, A, c);
-    if (A.fresh) { const k2 = "sig:" + k + ":" + D.t[A.i]; if (!store.get(k2)) { store.set(k2, 1);
-      notify(`${A.fresh > 0 ? "🟢 شراء" : "🔴 بيع"} ${SYMNAME($("sym").value)}`, `السعر ${fmt(A.price)} | توافق ${A.score.toFixed(2)}`); } }
+    alertCheck($("sym").value, D, A, c);
     $("status").textContent = new Date().toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" });
-  } catch (e) { $("status").textContent = "⚠️ لا اتصال"; if (!silent) toast("تعذّر جلب الأسعار من Binance. تحقق من الإنترنت (قد تحتاج VPN في بعض الدول)."); }
+  } catch (e) { $("status").textContent = "⚠️ لا اتصال"; if (!silent) toast(GH[$("sym").value] ? "بيانات هذا السوق لم تجهز بعد — الماسح الآلي يحدّثها كل ساعة." : "تعذّر جلب الأسعار من Binance. تحقق من الإنترنت (قد تحتاج VPN في بعض الدول)."); }
   busy = false;
 }
 function renderSignal(A, c) {
   const v = A.raw > 0 ? ["شراء", "buy"] : A.raw < 0 ? ["بيع", "sell"] : ["انتظار", "wait"];
-  $("price").textContent = `${SYMNAME($("sym").value)} · ${fmt(A.price)}`;
+  const tl = new Date(A.P.D.t[A.i]).toLocaleString("ar", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  $("price").textContent = `${SYMNAME($("sym").value)} · ${fmt(A.price)}` + (GH[$("sym").value] ? ` · شمعة ${tl}` : "");
   $("verdict").textContent = v[0]; $("verdict").className = "verdict " + v[1];
   $("sub").textContent = A.raw ? (A.fresh ? "إشارة جديدة على آخر شمعة مغلقة" : "التوافق ما زال قائماً — راقب الدخول") :
     `لا يوجد توافق كافٍ (${A.aL} مدارس تشتري، ${A.aS} تبيع، المطلوب ${c.min_agree})`;
@@ -155,7 +187,7 @@ async function runTest(doOpt) {
       $("btout").innerHTML = `<div class="card"><h2>النتائج على ${D.c.length} شمعة</h2>${tiles(m)}${R.curve.length ? `<h2 style="margin-top:14px">منحنى الرصيد</h2>` + equitySvg(R.curve) : ""}</div>` +
         (R.trades.length ? `<div class="card"><h2>آخر الصفقات</h2><div class="scroll"><table><tr><th>التاريخ</th><th>الاتجاه</th><th>R</th><th>النتيجة</th></tr>` +
         R.trades.slice(-20).reverse().map(t => `<tr><td>${new Date(t.t0).toLocaleDateString("ar")}</td><td class="${t.dir > 0 ? "buy" : "sell"}">${t.dir > 0 ? "شراء" : "بيع"}</td><td>${t.r.toFixed(2)}</td><td>${t.why}</td></tr>`).join("") + "</table></div></div>" : ""); }
-  } catch (e) { toast("تعذّر جلب البيانات من Binance."); }
+  } catch (e) { toast("تعذّر جلب البيانات."); }
   b.disabled = false; b.textContent = t; refresh(true);
 }
 
@@ -170,11 +202,13 @@ function renderSettings() {
   $("f-weights").innerHTML = E.SCHOOLS.map(k => field("w-" + k, E.NAMES[k], 0.1, cfg.weights[k])).join("");
   $("f-risk").innerHTML = F_RISK.map(([k, l, s]) => field("r-" + k, l, s, cfg.risk[k])).join("");
   const tg = store.get("tg", {}); $("tg-token").value = tg.token || ""; $("tg-chat").value = tg.chat || "";
+  $("alertN").value = store.get("alertN", 5);
 }
 function saveSettings() {
   F_ENGINE.forEach(([k]) => cfg[k] = +$("c-" + k).value); cfg.use_htf_filter = $("c-htf").checked;
   E.SCHOOLS.forEach(k => cfg.weights[k] = Math.max(0, +$("w-" + k).value));
   F_RISK.forEach(([k]) => cfg.risk[k] = +$("r-" + k).value);
+  store.set("alertN", Math.max(1, Math.min(9, +$("alertN").value || 5)));
   store.set("cfg", cfg); store.set("tg", { token: $("tg-token").value.trim(), chat: $("tg-chat").value.trim() });
   opt = {}; store.set("opt", opt); toast("تم الحفظ. أعد الضبط التلقائي لتطبيق الإعدادات الجديدة."); refresh(true);
 }
@@ -207,8 +241,14 @@ $("tgtest").onclick = async () => { saveSettings(); await notify("🤖 بوت ا
 $("notif").onclick = async () => { try { const p = await Notification.requestPermission(); toast(p === "granted" ? "تم تفعيل التنبيهات" : "لم يُسمح بالتنبيهات"); }
   catch { toast("التنبيهات تعمل فقط بعد إضافة التطبيق للشاشة الرئيسية (iOS 16.4+). يمكنك استخدام تيليجرام بدلاً منها."); } };
 
+// موضوع إشعارات ntfy من إعدادات الماسح
+fetch("scanner/watchlist.json").then(r => r.json()).then(w => { $("ntfy-topic").textContent = w.ntfy_topic; $("ntfy-link").href = "https://ntfy.sh/" + w.ntfy_topic; }).catch(() => {});
+$("ntfy-copy").onclick = async () => { try { await navigator.clipboard.writeText($("ntfy-topic").textContent); toast("تم النسخ"); } catch { toast("انسخ الاسم يدوياً"); } };
+fetch("data/status.json?t=" + Date.now()).then(r => r.json()).then(s => { $("scan-upd").textContent = "آخر فحص آلي: " + new Date(s.updated).toLocaleString("ar"); }).catch(() => { $("scan-upd").textContent = "الماسح الآلي لم يعمل بعد."; });
+
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 renderSettings(); renderPaper(); refresh();
 setInterval(() => { if ($("autorefresh").checked && !document.hidden) refresh(true); }, 60000);
+setTimeout(watchAll, 8000); setInterval(() => { if (!document.hidden) watchAll(); }, 300000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(true); });
 }

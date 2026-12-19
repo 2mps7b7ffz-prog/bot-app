@@ -1,0 +1,14 @@
+{
+  "ntfy_topic": "tawafuq-d05a335b7788",
+  "alert_min_agree": 5,
+  "timeframe": "1h",
+  "markets": [
+    { "id": "XAUUSD", "name": "الذهب XAU/USD", "yahoo": "GC=F" },
+    { "id": "US30", "name": "داو جونز US30", "yahoo": "YM=F" },
+    { "id": "NAS100", "name": "ناسداك NAS100", "yahoo": "NQ=F" },
+    { "id": "WTI", "name": "النفط WTI", "yahoo": "CL=F" },
+    { "id": "BTCUSDT", "name": "BTC/USDT", "binance": "BTCUSDT" },
+    { "id": "ETHUSDT", "name": "ETH/USDT", "binance": "ETHUSDT" },
+    { "id": "SOLUSDT", "name": "SOL/USDT", "binance": "SOLUSDT" }
+  ]
+}

@@ -123,6 +123,14 @@ nav button.on{color:var(--acc)}
     <div class="card"><h2>محرك التوافق</h2><div id="f-engine"></div></div>
     <div class="card"><h2>أوزان المدارس (0 = تعطيل)</h2><div id="f-weights"></div></div>
     <div class="card"><h2>إدارة المخاطر</h2><div id="f-risk"></div></div>
+    <div class="card"><h2>الإشعارات التلقائية</h2>
+      <div class="field"><label for="alertN">أرسل إشعاراً عند توافق هذا العدد من المدارس أو أكثر</label><input type="number" id="alertN" min="1" max="9" step="1" inputmode="numeric"></div>
+      <p class="note">وكذلك عند كل فرصة دخول مكتملة الشروط.</p>
+      <h2 style="margin-top:16px">إشعارات حتى والتطبيق مغلق</h2>
+      <p class="note" style="margin-top:-6px">الماسح الآلي يفحص الذهب والداو والناسداك والنفط والعملات كل ساعة ويرسل الإشعار عبر تطبيق ntfy المجاني:</p>
+      <ol style="margin:8px 0;padding-inline-start:20px;font-size:15px"><li>حمّل تطبيق <b>ntfy</b> من App Store.</li><li>اضغط <b>+</b> واكتب اسم الموضوع:</li></ol>
+      <div class="field"><code id="ntfy-topic" style="font-size:16px;font-weight:700;direction:ltr">…</code><button class="ghost" id="ntfy-copy">نسخ</button></div>
+      <p class="note">ثم اضغط Subscribe. أو افتح <a id="ntfy-link" href="https://ntfy.sh/">صفحة الموضوع</a>. <span id="scan-upd"></span></p></div>
     <div class="card"><h2>تنبيهات تيليجرام (اختياري)</h2>
       <div class="field"><label for="tg-token">توكن البوت</label><input id="tg-token" autocomplete="off"></div>
       <div class="field"><label for="tg-chat">Chat ID</label><input id="tg-chat" inputmode="numeric"></div>
