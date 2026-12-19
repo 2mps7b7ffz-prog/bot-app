@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>بوت التوافق</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="بوت التوافق">
+<meta name="theme-color" content="#0d1b2a">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f8,#0b121b);--card:light-dark(#fff,#131d29);--ink:light-dark(#0d1b2a,#e8edf3);--mute:light-dark(#5b6b7d,#8d9bab);--line:light-dark(#e1e6ec,#223142);--top:#0d1b2a;--acc:#2f7cf6;--buy:#12a56d;--sell:#e5484d;--wait:#8d9bab}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",-apple-system,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:var(--top);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 14px}
+header .row{display:flex;gap:8px;align-items:center}
+h1{font-size:20px;margin:0;flex:1}
+select,input{font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 10px;min-height:44px}
+header select{background:#1b2d42;color:#fff;border-color:#2a4260}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:44px;padding:10px 16px;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+button:disabled{opacity:.5}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{max-width:720px;margin:0 auto;padding:14px 14px 0}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.hero{text-align:center;padding:22px 16px}
+.price{font-size:15px;color:var(--mute)}
+.verdict{font-size:44px;font-weight:700;line-height:1.1;margin:6px 0}
+.buy{color:var(--buy)}.sell{color:var(--sell)}.wait{color:var(--wait)}
+.gauge{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--buy),#c9d2dc 50%,var(--sell));position:relative;margin:14px 4px 4px;direction:ltr}
+.gauge i{position:absolute;top:-5px;width:6px;height:22px;border-radius:3px;background:var(--ink);transform:translateX(-50%)}
+.gl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.kv div{background:var(--bg);border-radius:12px;padding:10px;text-align:center}
+.kv b{display:block;font-size:17px}.kv span{font-size:13px;color:var(--mute)}
+.vote{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3em;align-items:center;gap:8px;padding:7px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.vote:last-child{border:0}
+.bar{height:10px;background:var(--bg);border-radius:5px;position:relative;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;border-radius:5px}
+.vote em{font-style:normal;text-align:left;direction:ltr;color:var(--mute)}
+h2{font-size:17px;margin:0 0 10px}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns button{flex:1}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start}
+th{color:var(--mute);font-weight:600;font-size:13px}
+.scroll{overflow-x:auto}
+.scan{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.scan b{flex:1}.pill{border-radius:20px;padding:3px 12px;font-size:14px;font-weight:600;background:var(--bg)}
+.field{display:grid;grid-template-columns:minmax(0,1fr) 7.5em;gap:10px;align-items:center;padding:6px 0}
+.field label{font-size:15px}
+.sw{display:flex;align-items:center;justify-content:space-between;padding:8px 0}
+.sw input{width:24px;height:24px;min-height:0}
+svg{display:block;width:100%}
+nav{position:fixed;bottom:0;inset-inline:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{background:none;color:var(--mute);border-radius:0;font-size:12px;padding:8px 2px;min-height:60px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--acc)}
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top));inset-inline:16px;background:var(--top);color:#fff;padding:12px 16px;border-radius:14px;z-index:9;display:none;box-shadow:0 8px 30px #0005}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:s 1s linear infinite;vertical-align:middle}
+@keyframes s{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><h1>بوت التوافق</h1><span id="status" style="font-size:13px;opacity:.8"></span></div>
+  <div class="row" style="margin-top:10px">
+    <select id="sym" aria-label="الزوج" style="flex:1"></select>
+    <select id="tf" aria-label="الإطار الزمني"><option>15m</option><option selected>1h</option><option>4h</option><option>1d</option></select>
+  </div>
+</header>
+<div id="toast"></div>
+<main>
+  <!-- الإشارة -->
+  <section class="view on" id="v-signal">
+    <div class="card hero">
+      <div class="price" id="price">جاري التحميل…</div>
+      <div class="verdict wait" id="verdict">—</div>
+      <div id="sub" class="note"></div>
+      <div class="gauge"><i id="needle" style="left:50%"></i></div>
+      <div class="gl"><span>بيع قوي</span><span>محايد</span><span>شراء قوي</span></div>
+      <div class="kv" id="plan"></div>
+    </div>
+    <div class="card"><h2>أصوات المدارس التسع</h2><div id="votes"></div></div>
+    <div class="btns"><button id="refresh">تحديث الآن</button><button class="ghost" id="notif">تفعيل التنبيهات</button></div>
+    <p class="note" id="opt-note"></p>
+  </section>
+
+  <!-- الماسح -->
+  <section class="view" id="v-scan">
+    <div class="card"><h2>ماسح الأزواج</h2><p class="note" style="margin-top:-6px">يفحص كل الأزواج بنفس الإطار الزمني ويرتبها حسب قوة التوافق.</p>
+      <div id="scanlist"></div></div>
+    <button id="scanbtn" style="width:100%">فحص الكل</button>
+  </section>
+
+  <!-- الاختبار -->
+  <section class="view" id="v-test">
+    <div class="card"><h2>اختبار تاريخي + ضبط تلقائي</h2>
+      <p class="note" style="margin-top:-6px">يجلب 3000 شمعة، يختار أفضل إعداد على 70% منها ثم يتحقق على 30% لم يرها.</p>
+      <div class="btns" style="margin-top:10px"><button id="btbtn">اختبار الإعدادات الحالية</button><button class="ghost" id="optbtn">ضبط تلقائي</button></div></div>
+    <div id="btout"></div>
+  </section>
+
+  <!-- المحفظة الورقية -->
+  <section class="view" id="v-paper">
+    <div class="card"><h2>التداول الورقي الآلي</h2>
+      <div class="sw"><label for="autopaper">ينفّذ البوت الصفقات تلقائياً عند كل تحديث</label><input type="checkbox" id="autopaper"></div>
+      <div class="kv" id="pstats"></div><div id="ppos"></div></div>
+    <div class="card"><h2>سجل الصفقات</h2><div class="scroll" id="plog"></div></div>
+    <button class="ghost" id="preset" style="width:100%">تصفير المحفظة</button>
+  </section>
+
+  <!-- الإعدادات -->
+  <section class="view" id="v-set">
+    <div class="card"><h2>محرك التوافق</h2><div id="f-engine"></div></div>
+    <div class="card"><h2>أوزان المدارس (0 = تعطيل)</h2><div id="f-weights"></div></div>
+    <div class="card"><h2>إدارة المخاطر</h2><div id="f-risk"></div></div>
+    <div class="card"><h2>تنبيهات تيليجرام (اختياري)</h2>
+      <div class="field"><label for="tg-token">توكن البوت</label><input id="tg-token" autocomplete="off"></div>
+      <div class="field"><label for="tg-chat">Chat ID</label><input id="tg-chat" inputmode="numeric"></div>
+      <div class="sw"><label for="autorefresh">تحديث تلقائي كل دقيقة والتطبيق مفتوح</label><input type="checkbox" id="autorefresh" checked></div>
+      <button class="ghost" id="tgtest" style="width:100%;margin-top:6px">إرسال رسالة تجربة</button></div>
+    <div class="btns"><button id="save">حفظ</button><button class="ghost" id="reset">الإعدادات الافتراضية</button></div>
+    <p class="note">لا يوجد بوت يضمن الربح. الإشارات للمساعدة في القرار، والتداول الورقي لاختبار البوت قبل أي مال حقيقي.</p>
+  </section>
+</main>
+
+<nav id="nav"></nav>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
