@@ -77,7 +77,7 @@ for (const m of W.markets) {
       oos: o.oos || null, votes };
 
     const st = state[m.id] || {}, sd = atr * c.risk.atr_sl_mult;
-    const plan = d => `الدخول ${fmt(price)} | الوقف ${fmt(price - d * sd)} | الهدف ${fmt(price + d * sd * c.risk.reward_risk)}`;
+    const rr = c.risk.reward_risk, plan = d => `الدخول: ${fmt(price)}\nوقف الخسارة: ${fmt(price - d * sd)}\nالهدف 1: ${fmt(price + d * sd)}\nالهدف 2: ${fmt(price + d * sd * rr)}\nالهدف 3: ${fmt(price + d * sd * (rr + 1))}`;
     // 1) فرصة دخول كاملة الشروط
     if (S.sig[i] && st.sigT !== D.t[i]) {
       const d = S.sig[i];

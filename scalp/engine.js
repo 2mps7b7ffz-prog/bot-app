@@ -22,6 +22,21 @@ const SE = (() => {
     for (let i = 1; i < L; i++) { fu[i] = (up[i] < fu[i - 1] || D.c[i - 1] > fu[i - 1]) ? up[i] : fu[i - 1]; fl[i] = (lo[i] > fl[i - 1] || D.c[i - 1] < fl[i - 1]) ? lo[i] : fl[i - 1];
       dir[i] = D.c[i] > fu[i - 1] ? 1 : D.c[i] < fl[i - 1] ? -1 : dir[i - 1]; } return dir; }
 
+  function adx(D, n = 14) { const pd = [], md = [];
+    for (let i = 0; i < D.c.length; i++) { const up = i ? D.h[i] - D.h[i - 1] : 0, dn = i ? D.l[i - 1] - D.l[i] : 0; pd.push(up > dn && up > 0 ? up : 0); md.push(dn > up && dn > 0 ? dn : 0); }
+    const t = rma(tr(D), n), p = rma(pd, n).map((x, i) => 100 * x / t[i]), m = rma(md, n).map((x, i) => 100 * x / t[i]);
+    return rma(p.map((x, i) => (x + m[i]) ? 100 * Math.abs(x - m[i]) / (x + m[i]) : 0), n); }
+  const nthSun = (y, mo, n) => { const w = new Date(Date.UTC(y, mo, 1)).getUTCDay(); return 1 + (7 - w) % 7 + 7 * (n - 1); };
+  const lastSun = (y, mo) => { const d = new Date(Date.UTC(y, mo + 1, 0)); return d.getUTCDate() - d.getUTCDay(); };
+  const nyOff = t => { const y = new Date(t).getUTCFullYear(); return (t >= Date.UTC(y, 2, nthSun(y, 2, 2), 7) && t < Date.UTC(y, 10, nthSun(y, 10, 1), 6)) ? -4 : -5; };
+  const ldOff = t => { const y = new Date(t).getUTCFullYear(); return (t >= Date.UTC(y, 2, lastSun(y, 2), 1) && t < Date.UTC(y, 9, lastSun(y, 9), 1)) ? 1 : 0; };
+  // اختراق نطاق: نطاق [a,b) بالدقائق المحلية، ونافذة الاختراق [b,e). صفقة واحدة لكل اتجاه يومياً
+  function rangeBreak(D, off, a, b, e) { const L = D.c.length, v = new Array(L).fill(0); let day = null, hi = -Infinity, lo = Infinity, fu = false, fd = false;
+    for (let i = 0; i < L; i++) { const lt = D.t[i] + off(D.t[i]) * 3600e3, dd = Math.floor(lt / 864e5), mn = Math.floor(lt / 60e3) % 1440;
+      if (dd !== day) { day = dd; hi = -Infinity; lo = Infinity; fu = fd = false; }
+      if (mn >= a && mn < b) { hi = Math.max(hi, D.h[i]); lo = Math.min(lo, D.l[i]); continue; }
+      if (mn >= b && mn < e && isFinite(hi)) { if (!fu && D.c[i] > hi) { v[i] = 1; fu = true; } else if (!fd && D.c[i] < lo) { v[i] = -1; fd = true; } } }
+    return v; }
   const S = {
     // 1) شريط المتوسطات السريعة 9/21/50
     ema_ribbon(D) { const c = D.c, a = ema(c, 9), b = ema(c, 21), e = ema(c, 50);
@@ -53,11 +68,31 @@ const SE = (() => {
         const bp = rg > 0 && lw > 2 * body && lw / rg > 0.6, sp = rg > 0 && uw > 2 * body && uw / rg > 0.6;
         if ((be || bp) && l[i] <= lo[i - 1] * 1.001) return 1; if ((se || sp) && h[i] >= hi[i - 1] * 0.999) return -1; return 0; })); },
     // 8) MACD سريع (5,13,4)
+    // 9) اختراق لندن لنطاق الجلسة الآسيوية (00:00–08:00 بتوقيت لندن، الاختراق حتى 11:00)
+    london_breakout(D) { return rangeBreak(D, ldOff, 0, 480, 660); },
+    // 10) اختراق نطاق افتتاح نيويورك ORB (09:30–10:00 بتوقيت نيويورك، الاختراق حتى 12:00)
+    ny_orb(D) { return rangeBreak(D, nyOff, 570, 600, 720); },
+    // 11) ارتداد RSI(2) مع اتجاه EMA200 (استراتيجية كونرز)
+    rsi2(D) { const r = rsi(D.c, 2), e = ema(D.c, 200); return D.c.map((x, i) => i < 200 ? 0 : (x > e[i] && r[i] < 10) ? 1 : (x < e[i] && r[i] > 90) ? -1 : 0); },
+    // 12) اختراق قناة دونشيان 20 مع ADX > 25
+    donchian_adx(D) { const hh = rmax(D.h, 20), ll = rmin(D.l, 20), a = adx(D);
+      return D.c.map((x, i) => i < 21 ? 0 : (x > hh[i - 1] && a[i] > 25) ? 1 : (x < ll[i - 1] && a[i] > 25) ? -1 : 0); },
+    // 13) انقلاب سوبرترند مع اتجاه EMA200
+    supertrend_flip(D) { const st = supertrend(D), e = ema(D.c, 200);
+      return D.c.map((x, i) => i < 200 ? 0 : (st[i] > 0 && st[i - 1] < 0 && x > e[i]) ? 1 : (st[i] < 0 && st[i - 1] > 0 && x < e[i]) ? -1 : 0); },
+    // 14) اختراق الشمعة الداخلية مع اتجاه EMA50
+    inside_bar(D) { const e = ema(D.c, 50);
+      return D.c.map((x, i) => { if (i < 2 || !(D.h[i - 1] <= D.h[i - 2] && D.l[i - 1] >= D.l[i - 2])) return 0;
+        return (x > D.h[i - 2] && x > e[i]) ? 1 : (x < D.l[i - 2] && x < e[i]) ? -1 : 0; }); },
     macd_fast(D) { const f = ema(D.c, 5), s = ema(D.c, 13), l = f.map((x, i) => x - s[i]), g = ema(l, 4), h = l.map((x, i) => x - g[i]);
       return clip(h.map((x, i) => i && x > 0 && x > h[i - 1] ? 0.7 : i && x < 0 && x < h[i - 1] ? -0.7 : 0)); },
   };
   const NAMES = { ema_ribbon: "شريط المتوسطات 9/21/50", vwap: "VWAP اليومي", rsi_pullback: "ارتداد RSI(7)", bb_squeeze: "انضغاط بولنجر",
-    stoch_rsi: "Stoch RSI", volume_spike: "شمعة زخم بحجم", price_action: "حركة السعر", macd_fast: "MACD سريع" };
+    stoch_rsi: "Stoch RSI", volume_spike: "شمعة زخم بحجم", price_action: "حركة السعر", macd_fast: "MACD سريع",
+    london_breakout: "اختراق لندن (النطاق الآسيوي)", ny_orb: "اختراق افتتاح نيويورك ORB", rsi2: "ارتداد RSI(2) كونرز",
+    donchian_adx: "اختراق دونشيان + ADX", supertrend_flip: "انقلاب سوبرترند + EMA200", inside_bar: "اختراق الشمعة الداخلية" };
+  const STRATS = ["london_breakout", "ny_orb", "rsi2", "donchian_adx", "supertrend_flip", "inside_bar", "ema_ribbon", "vwap", "rsi_pullback", "bb_squeeze", "stoch_rsi", "volume_spike", "price_action", "macd_fast", "combined"];
+  NAMES.combined = "توافق كل المدارس";
 
   function htfTrend(D, f) { const L = D.c.length, G = Math.ceil(L / f), H = { h: [], l: [], c: [] };
     for (let g = 0; g < G; g++) { const a = g * f, b = Math.min(L, a + f); H.h.push(Math.max(...D.h.slice(a, b))); H.l.push(Math.min(...D.l.slice(a, b))); H.c.push(D.c[b - 1]); }
@@ -73,6 +108,10 @@ const SE = (() => {
     return { D, votes, atr: D.atr, volOk, sesOk, htf: htfTrend(D, cfg.htf_factor || 3) }; }
 
   function signals(P, cfg) {
+    if (cfg.strategy && cfg.strategy !== "combined") { const v = P.votes[cfg.strategy], L = v.length, raw = new Array(L), sig = new Array(L).fill(0);
+      for (let i = 0; i < L; i++) { const ok = P.volOk[i] && P.sesOk[i];
+        raw[i] = (ok && v[i] >= 0.5 && P.htf[i] >= 0) ? 1 : (ok && v[i] <= -0.5 && P.htf[i] <= 0) ? -1 : 0; sig[i] = raw[i] && (!i || raw[i - 1] !== raw[i]) ? raw[i] : 0; }
+      return { score: v.slice(), sig, raw, agreeL: v.map(x => x > 0.25 ? 1 : 0), agreeS: v.map(x => x < -0.25 ? 1 : 0) }; }
     const ks = Object.keys(cfg.weights).filter(k => cfg.weights[k] > 0), W = sum(ks.map(k => cfg.weights[k])), L = P.D.c.length;
     const score = new Array(L), raw = new Array(L), sig = new Array(L).fill(0), al = [], as = [];
     for (let i = 0; i < L; i++) { let s = 0, a = 0, b = 0;
@@ -112,24 +151,35 @@ const SE = (() => {
       max_dd_pct: rd(dd * 100, 2), expectancy_r: rd(mean(T.map(t => t.r)), 3) }; }
 
   const GRID = { threshold: [0.25, 0.35, 0.45], min_agree: [3, 4], reward_risk: [1.2, 1.5, 2], atr_sl_mult: [1, 1.5] };
-  function optimize(P, cfg, trainFrac = 0.7) {
-    const L = P.D.c.length, split = Math.floor(L * trainFrac);
+  const GRID1 = { threshold: [0.5], min_agree: [1], reward_risk: [1, 1.5, 2, 2.5], atr_sl_mult: [1, 1.5, 2] };
+  // تحقق متقدّم (Walk-Forward) على فترتين: تدريب على أول 50% واختبار على 50–75%، ثم تدريب على أول 75% واختبار على 75–100%.
+  // لا تُعتمد الاستراتيجية إلا إذا نجحت في الفترتين على بيانات لم ترها — هذا يقلل كثيراً من "النجاح بالصدفة".
+  function optimize(P, cfg) {
+    const one = cfg.strategy && cfg.strategy !== "combined", G = one ? GRID1 : GRID, minT = one ? 15 : 25, L = P.D.c.length;
     const sub = (a, b) => { const D = {}; for (const k of ["t", "o", "h", "l", "c", "v"]) D[k] = P.D[k].slice(a, b);
       const Q = { D, atr: P.atr.slice(a, b), volOk: P.volOk.slice(a, b), sesOk: P.sesOk.slice(a, b), htf: P.htf.slice(a, b), votes: {} };
       for (const k in P.votes) Q.votes[k] = P.votes[k].slice(a, b); return Q; };
-    const train = sub(0, split), test = sub(Math.max(0, split - 300), L), from = Math.min(300, split);
-    const score = m => (m.trades < 30 || m.profit_factor < 1) ? -1e9 : m.expectancy_r * Math.sqrt(m.trades) + m.max_dd_pct / 20;
-    let best = null, bs = -1e18, bm;
-    for (const th of GRID.threshold) for (const ma of GRID.min_agree) for (const rr of GRID.reward_risk) for (const sl of GRID.atr_sl_mult) {
-      const c = JSON.parse(JSON.stringify(cfg)); c.threshold = th; c.min_agree = ma; c.risk.reward_risk = rr; c.risk.atr_sl_mult = sl;
-      const m = metrics(backtest(train, c)), s = score(m); if (s > bs) { bs = s; best = c; bm = m; } }
-    if (bs <= -1e9) return { best: null };
-    const oos = metrics(backtest(test, best, 10000, from));
-    return { best, inSample: bm, oos, approved: oos.trades >= 10 && oos.profit_factor > 1.1 && oos.expectancy_r > 0 }; }
+    const score = m => (m.trades < minT || m.profit_factor < 1) ? -1e9 : m.expectancy_r * Math.sqrt(m.trades) + m.max_dd_pct / 20;
+    function fit(end) { const tr = sub(0, end); let best = null, bs = -1e18, bm;
+      for (const th of G.threshold) for (const ma of G.min_agree) for (const rr of G.reward_risk) for (const sl of G.atr_sl_mult) {
+        const c = JSON.parse(JSON.stringify(cfg)); c.threshold = th; c.min_agree = ma; c.risk.reward_risk = rr; c.risk.atr_sl_mult = sl;
+        const m = metrics(backtest(tr, c)), s = score(m); if (s > bs) { bs = s; best = c; bm = m; } }
+      return bs <= -1e9 ? null : { best, m: bm }; }
+    const test = (c, a, b) => { const s0 = Math.max(0, a - 300); return metrics(backtest(sub(s0, b), c, 10000, a - s0)); };
+    const pass = (m, n) => m.trades >= n && m.profit_factor > 1.3 && m.expectancy_r >= 0.12;
+    const a = Math.floor(L * 0.5), b = Math.floor(L * 0.75), f1 = fit(a), f2 = fit(b);
+    if (!f2) return { best: null };
+    const o1 = f1 ? test(f1.best, a, b) : null, o2 = test(f2.best, b, L);
+    // النتيجة المعروضة: الفترة الأحدث، ومجموع الفترتين للعدد
+    const oos = { ...o2, trades_all: (o1 ? o1.trades : 0) + o2.trades, fold1: o1 };
+    const approved = !!(o1 && pass(o1, one ? 5 : 8) && pass(o2, one ? 5 : 8) && f2.m.profit_factor >= 1.15);
+    return { best: f2.best, inSample: f2.m, oos, approved };
+  }
 
   // الإعداد الافتراضي + إعدادات كل سوق (تكلفة السبريد والعمولة ذهاباً وإياباً، وساعات التداول)
   const DEF = { threshold: 0.35, min_agree: 3, max_opposing: 1, htf_factor: 3, session: "24/7",
-    weights: { ema_ribbon: 1.3, vwap: 1.2, rsi_pullback: 1, bb_squeeze: 1, stoch_rsi: 0.8, volume_spike: 0.9, price_action: 1, macd_fast: 1 },
+    weights: { ema_ribbon: 1.3, vwap: 1.2, rsi_pullback: 1, bb_squeeze: 1, stoch_rsi: 0.8, volume_spike: 0.9, price_action: 1, macd_fast: 1,
+      london_breakout: 0.8, ny_orb: 1.2, rsi2: 0.6, donchian_adx: 0.6, supertrend_flip: 0.6, inside_bar: 0.8 },
     risk: { risk_per_trade_pct: 0.5, atr_sl_mult: 1.2, reward_risk: 1.5, breakeven_at_r: 0.8, max_bars_in_trade: 12, max_daily_loss_pct: 2,
       max_trades_day: 8, max_consec_losses: 3, max_leverage: 5, cost_pct: 0.03 } };
   const MARKETS = {
@@ -137,7 +187,16 @@ const SE = (() => {
     XAG: { name: "الفضة", cost_pct: 0.04, session: [7, 20] },
     OIL: { name: "النفط", cost_pct: 0.04, session: [7, 20] },
     BTC: { name: "بيتكوين", cost_pct: 0.05, session: "24/7" } };
-  function cfgFor(m, base = DEF) { const c = JSON.parse(JSON.stringify(base)); c.session = MARKETS[m].session; c.risk.cost_pct = MARKETS[m].cost_pct; return c; }
+  // أوزان مقترحة لكل إطار: الأطر الأطول تعطي وزناً أكبر لاستراتيجيات الاختراق والاتجاه
+  const TFW = {
+    "15m": { ema_ribbon: 1, vwap: 1, rsi_pullback: 1, bb_squeeze: 1.1, stoch_rsi: 0.7, volume_spike: 0.7, price_action: 1, macd_fast: 0.8, london_breakout: 1.3, ny_orb: 1.1, rsi2: 1, donchian_adx: 1, supertrend_flip: 1, inside_bar: 1 },
+    "30m": { ema_ribbon: 1, vwap: 0.7, rsi_pullback: 0.8, bb_squeeze: 1.1, stoch_rsi: 0.5, volume_spike: 0.6, price_action: 1, macd_fast: 0.7, london_breakout: 1.3, ny_orb: 0.7, rsi2: 1.2, donchian_adx: 1.3, supertrend_flip: 1.2, inside_bar: 1 } };
+  const TFX = { "1m": { htf_factor: 5, bars: 15 }, "5m": { htf_factor: 3, bars: 12 }, "15m": { htf_factor: 4, bars: 10 }, "30m": { htf_factor: 4, bars: 8 } };
+  function cfgFor(m, base = DEF, tf = "5m", strategy) { const c = JSON.parse(JSON.stringify(base)); c.session = MARKETS[m].session; c.risk.cost_pct = MARKETS[m].cost_pct;
+    if (!base.customWeights && TFW[tf]) c.weights = { ...TFW[tf] };
+    for (const k in DEF.weights) if (c.weights[k] == null) c.weights[k] = DEF.weights[k];
+    const x = TFX[tf] || TFX["5m"]; c.htf_factor = x.htf_factor; if (!base.customRisk) c.risk.max_bars_in_trade = x.bars;
+    if (strategy) c.strategy = strategy; return c; }
 
   function synthetic(n = 6000, seed = 7, stepMin = 5) { let s = seed >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
     const g = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd()), D = { t: [], o: [], h: [], l: [], c: [], v: [] };
@@ -147,6 +206,6 @@ const SE = (() => {
       D.t.push(t0 + i * st); D.o.push(o); D.c.push(p); D.h.push(Math.max(o, p) + w); D.l.push(Math.min(o, p) - w); D.v.push(Math.exp(8 + 0.5 * g()) * (1 + 300 * Math.abs(ret))); }
     return D; }
 
-  return { prepare, signals, backtest, metrics, optimize, synthetic, cfgFor, DEF, MARKETS, NAMES, SCHOOLS: Object.keys(S) };
+  return { prepare, signals, backtest, metrics, optimize, synthetic, cfgFor, DEF, MARKETS, NAMES, STRATS, SCHOOLS: Object.keys(S) };
 })();
 if (typeof module !== "undefined") module.exports = SE;

@@ -54,6 +54,43 @@ function effCfg(k) { const c = JSON.parse(JSON.stringify(cfg)), p = opt[k];
 function analyze(D, c) { const P = E.prepare(D, c), S = E.signals(P, c), i = D.c.length - 1;
   return { P, S, i, price: D.c[i], score: S.score[i], raw: S.raw[i], fresh: S.sig[i], atr: P.atr[i], htf: P.htf[i], aL: S.agreeL[i], aS: S.agreeS[i] }; }
 
+
+// ===== الصفقة: آخر إشارة مع الدخول والوقف والأهداف الثلاثة وحالتها =====
+// الهدف 1 = 1R (خذ جزءاً وانقل الوقف للدخول)، الهدف 2 = الهدف الرئيسي، الهدف 3 = هدف ممتد
+function tradeOf(P, S, c, j) {
+  const D = P.D, d = S.sig[j], en = D.c[j], sd = P.atr[j] * c.risk.atr_sl_mult, rr = c.risk.reward_risk;
+  return { d, j, t: D.t[j], en, sd, sl: en - d * sd, tps: [en + d * sd, en + d * sd * rr, en + d * sd * (rr + 1)], rs: [1, rr, rr + 1] };
+}
+function lastTrade(P, S, c) {
+  const D = P.D, L = D.c.length - 1; let j = -1;
+  for (let i = L; i >= Math.max(0, L - 400); i--) if (S.sig[i]) { j = i; break; }
+  if (j < 0) return null;
+  const T = tradeOf(P, S, c, j); let sl = T.sl, hit = 0, st = "open", bars = 0;
+  for (let i = j + 1; i <= L; i++) { bars++;
+    if (T.d > 0 ? D.l[i] <= sl : D.h[i] >= sl) { st = hit ? "be" : "sl"; break; }
+    while (hit < 3 && (T.d > 0 ? D.h[i] >= T.tps[hit] : D.l[i] <= T.tps[hit])) { hit++; if (hit === 1) sl = T.en; }
+    if (hit === 3) { st = "done"; break; }
+    if (bars >= c.risk.max_bars_in_trade) { st = "time"; break; } }
+  T.hit = hit; T.st = st; T.sl2 = sl; T.age = L - j; return T;
+}
+const planText = (T, name) => `${T.d > 0 ? "🟢 شراء" : "🔴 بيع"} ${name}\nالدخول: ${fmt(T.en)}\nوقف الخسارة: ${fmt(T.sl)} (${fmt(T.sd)})\n` +
+  T.tps.map((x, k) => `الهدف ${k + 1}: ${fmt(x)} (${+T.rs[k].toFixed(2)}R)`).join("\n");
+function renderTrade(T, name, live) {
+  const el = document.getElementById("trade"); if (!el) return;
+  if (!T) { el.innerHTML = `<h2>الصفقة</h2><p class="note">لا توجد إشارة دخول في آخر 400 شمعة على هذا الإطار. سيظهر هنا تفصيل الصفقة فور ظهور إشارة.</p>`; return; }
+  const ST = { open: ["مفتوحة", "buy"], done: ["✅ تحققت الأهداف الثلاثة", "buy"], be: [`أُغلقت على الدخول بعد الهدف ${T.hit}`, "wait"], sl: ["❌ ضُرب وقف الخسارة", "sell"], time: ["انتهت مدتها", "wait"] }[T.st];
+  const when = new Date(T.t).toLocaleString("ar", { weekday: "short", hour: "2-digit", minute: "2-digit" }), dist = x => fmt(Math.abs(x - T.en));
+  const row = (lbl, px, sub, ok, cls) => `<div class="tp"><span>${ok ? "✓ " : ""}${lbl}</span><b class="${cls || ""}">${fmt(px)}</b><em>${sub}</em></div>`;
+  el.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0;flex:1" class="${T.d > 0 ? "buy" : "sell"}">${T.d > 0 ? "صفقة شراء" : "صفقة بيع"} — ${esc(name)}</h2><span class="pill ${ST[1]}">${ST[0]}</span></div>
+    <p class="note" style="margin:4px 0 8px">الإشارة: ${when} · قبل ${T.age} شمعة${T.st === "open" && isFinite(live) ? ` · الربح الحالي ${((live - T.en) * T.d / T.sd).toFixed(2)}R` : ""}</p>
+    ${row("الدخول", T.en, "")}
+    ${row("وقف الخسارة", T.sl, "−" + dist(T.sl), T.st === "sl", "sell")}
+    ${T.tps.map((x, k) => row(`الهدف ${k + 1}`, x, `+${dist(x)} · ${+T.rs[k].toFixed(2)}R`, T.hit > k, "buy")).join("")}
+    <p class="note">عند الهدف 1 خذ جزءاً من الربح وانقل الوقف إلى سعر الدخول. ${T.hit ? `الوقف الآن: ${fmt(T.sl2)}.` : ""}</p>
+    <button class="ghost" id="tcopy" style="width:100%">نسخ الصفقة</button>`;
+  document.getElementById("tcopy").onclick = async () => { try { await navigator.clipboard.writeText(planText(T, name)); toast("تم نسخ الصفقة"); } catch { toast("تعذّر النسخ"); } };
+}
+
 // ===== التنبيهات =====
 async function notify(title, body) {
   toast(title + " — " + body, 6000);
@@ -64,8 +101,8 @@ async function notify(title, body) {
 
 // تنبيه عند فرصة كاملة الشروط، أو عند توافق عدد كبير من المدارس (مرة واحدة لكل شمعة واتجاه)
 function alertCheck(sym, D, A, c) {
-  const n = store.get("alertN", 5), t = D.t[A.i], sd = A.atr * c.risk.atr_sl_mult;
-  const plan = d => `الدخول ${fmt(A.price)} | الوقف ${fmt(A.price - d * sd)} | الهدف ${fmt(A.price + d * sd * c.risk.reward_risk)}`;
+  const n = store.get("alertN", 5), t = D.t[A.i], sd = A.atr * c.risk.atr_sl_mult, rr = c.risk.reward_risk;
+  const plan = d => `الدخول ${fmt(A.price)} | الوقف ${fmt(A.price - d * sd)}\nالأهداف: ${fmt(A.price + d * sd)} / ${fmt(A.price + d * sd * rr)} / ${fmt(A.price + d * sd * (rr + 1))}`;
   if (A.fresh) { const k = `al:${sym}:${t}:s`; if (!store.get(k)) { store.set(k, 1);
     notify(`${A.fresh > 0 ? "🟢 فرصة شراء" : "🔴 فرصة بيع"} — ${SYMNAME(sym)}`, plan(A.fresh)); } return; }
   const ag = Math.max(A.aL, A.aS), d = A.aL >= A.aS ? 1 : -1;
@@ -103,6 +140,7 @@ function renderSignal(A, c) {
   const plan = A.raw ? [["الدخول", fmt(A.price)], ["وقف الخسارة", fmt(A.price - d * sd)], ["الهدف", fmt(A.price + d * sd * c.risk.reward_risk)]]
     : [["قوة التوافق", A.score.toFixed(2)], ["الإطار الأعلى", A.htf > 0 ? "صاعد" : A.htf < 0 ? "هابط" : "محايد"], ["التقلب ATR", fmt(A.atr)]];
   $("plan").innerHTML = plan.map(([a, b]) => `<div><b>${esc(b)}</b><span>${a}</span></div>`).join("");
+  renderTrade(lastTrade(A.P, A.S, c), SYMNAME($("sym").value), A.price);
   $("votes").innerHTML = E.SCHOOLS.map(s => { const x = A.P.votes[s][A.i], w = c.weights[s] > 0, col = x > 0 ? "var(--buy)" : "var(--sell)";
     return `<div class="vote" style="${w ? "" : "opacity:.4"}"><span>${E.NAMES[s]}</span><div class="bar"><i style="background:${col};${x >= 0 ? "right:50%" : "left:50%"};width:${Math.abs(x) * 50}%"></i></div><em>${x > 0 ? "+" : ""}${x.toFixed(2)}</em></div>`; }).join("");
   const p = opt[key()];
