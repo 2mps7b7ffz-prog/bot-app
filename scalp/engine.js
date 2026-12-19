@@ -206,6 +206,11 @@ const SE = (() => {
       D.t.push(t0 + i * st); D.o.push(o); D.c.push(p); D.h.push(Math.max(o, p) + w); D.l.push(Math.min(o, p) - w); D.v.push(Math.exp(8 + 0.5 * g()) * (1 + 300 * Math.abs(ret))); }
     return D; }
 
-  return { prepare, signals, backtest, metrics, optimize, synthetic, cfgFor, DEF, MARKETS, NAMES, STRATS, SCHOOLS: Object.keys(S) };
+  // «الأقرب للنجاح» (تجريبية): لم تجتز الاعتماد، لكنها ربحت على الفترتين غير المرئيتين بهامش أصغر — غير مثبتة
+  const isNear = x => !!(x && !x.approved && x.oos && x.oos.fold1 && x.is && x.oos.trades_all >= 15 && x.is.profit_factor >= 1.1 &&
+    [x.oos, x.oos.fold1].every(f => f.profit_factor >= 1.1 && f.expectancy_r >= 0.05));
+  const nearOf = R => !R || !R.strategies ? [] : Object.keys(R.strategies).filter(s => isNear(R.strategies[s]))
+    .sort((a, b) => R.strategies[b].oos.expectancy_r - R.strategies[a].oos.expectancy_r);
+  return { prepare, signals, backtest, metrics, optimize, synthetic, cfgFor, isNear, nearOf, DEF, MARKETS, NAMES, STRATS, SCHOOLS: Object.keys(S) };
 })();
 if (typeof module !== "undefined") module.exports = SE;

@@ -1,5 +1,6 @@
 // ماسح السكالبينغ الآلي: كل 5 دقائق على GitHub — الذهب والفضة والنفط وبيتكوين على أطر 5 و15 و30 دقيقة.
-// يستخدم فقط الاستراتيجيات التي اجتازت بحث الاستراتيجيات (data/strategies.json) لكل سوق وإطار،
+// يستخدم الاستراتيجيات التي اجتازت (ومعها «الأقرب للنجاح» بتحذير ⚠️ ما لم يكن scalp_near=false)
+// أي التي اجتازت بحث الاستراتيجيات (data/strategies.json) لكل سوق وإطار،
 // ويرسل إشعار ntfy عند إشارة جديدة على آخر شمعة مغلقة، ويتجاهل الإشارات القديمة إذا تأخر التشغيل.
 import fs from "fs";
 import { createRequire } from "module";
@@ -19,14 +20,15 @@ async function notify(title, body) { console.log("NOTIFY:", title, "|", body.rep
   if (tk && ch) { try { await fetch(`https://api.telegram.org/bot${tk}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: ch, text: title + "\n" + body }) }); } catch {} } }
 
 for (const m of Object.keys(SRC)) for (const tf of ["5m", "15m", "30m"]) {
-  const k = m + "|" + tf, rep = REP[k], approved = rep?.approved || [];
-  if (!approved.length) { console.log(k, "no approved strategy — skip"); continue; }
+  const k = m + "|" + tf, rep = REP[k], approved = rep?.approved || [], near = W.scalp_near === false ? [] : SE.nearOf(rep);
+  if (!approved.length && !near.length) { console.log(k, "no approved/near strategy — skip"); continue; }
   try {
     const D = await load(m, tf, 3000); if (D.c.length < 600) throw new Error("bars " + D.c.length);
     const i = D.c.length - 1, age = Date.now() - (D.t[i] + TFMS[tf]);
     if (age > MAX_AGE[tf]) { console.log(k, "last candle too old", Math.round(age / 60e3) + "m"); continue; }
     const P = SE.prepare(D, SE.cfgFor(m, SE.DEF, tf));
-    for (const s of approved) {
+    for (const s of [...approved, ...near]) {
+      const exp = !approved.includes(s);
       const r = rep.strategies[s], c = SE.cfgFor(m, SE.DEF, tf, s);
       c.risk.reward_risk = r.rr; c.risk.atr_sl_mult = r.sl; if (s === "combined") { c.threshold = r.threshold; c.min_agree = r.min_agree; }
       const S = SE.signals(P, c), d = S.sig[i], key = k + "|" + s;
@@ -34,10 +36,11 @@ for (const m of Object.keys(SRC)) for (const tf of ["5m", "15m", "30m"]) {
       if (!d || state[key] === D.t[i]) continue;
       state[key] = D.t[i];
       const px = D.c[i], sd = P.atr[i] * c.risk.atr_sl_mult, rr = c.risk.reward_risk, o = r.oos;
-      await notify(`⚡ ${d > 0 ? "🟢 شراء" : "🔴 بيع"} ${SE.MARKETS[m].name} (${tf}) — ${SE.NAMES[s]}`,
+      await notify(`${exp ? "⚠️ تجريبية · " : "⚡ "}${d > 0 ? "🟢 شراء" : "🔴 بيع"} ${SE.MARKETS[m].name} (${tf}) — ${SE.NAMES[s]}`,
+        (exp ? "⚠️ استراتيجية غير مثبتة: ربحت على البيانات غير المرئية لكنها لم تجتز معيار الاعتماد. قلّل حجم الصفقة أو جرّبها ورقياً.\n" : "") +
         `الدخول: ${fmt(px)}\nوقف الخسارة: ${fmt(px - d * sd)}\nالهدف 1: ${fmt(px + d * sd)}\nالهدف 2: ${fmt(px + d * sd * rr)}\nالهدف 3: ${fmt(px + d * sd * (rr + 1))}\n` +
         `المسافات: وقف ${fmt(sd)} · أهداف ${fmt(sd)} / ${fmt(sd * rr)} / ${fmt(sd * (rr + 1))}\n` +
-        `أداء الاستراتيجية على بيانات لم ترها: ${o.trades_all} صفقة، معامل ربح ${o.profit_factor}` +
+        `أداء الاستراتيجية على بيانات لم ترها: ${o.trades_all} صفقة، معامل ربح ${o.fold1.profit_factor} / ${o.profit_factor} (فترتان)` +
         (SRC[m].yahoo ? "\n(السعر من العقود الآجلة — طبّق المسافات على سعر وسيطك)" : ""));
     }
   } catch (e) { console.log(k, "ERROR", e.message); }

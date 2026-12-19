@@ -17,8 +17,11 @@ let ghRep = {}, ghAt = 0, local = store.get("research", {});
 fetch("../data/strategies.json?t=" + Math.floor(Date.now() / 600e3)).then(r => r.json()).then(j => { ghRep = j.results || {}; ghAt = j.updated; renderReport(); refresh(true); }).catch(() => {});
 function rep(k = key()) { const g = ghRep[k], l = local[k]; if (l && (!g || g.error || l.at > ghAt)) return { ...l, src: "هاتفك" }; return g && !g.error ? { ...g, at: ghAt, src: "GitHub" } : null; }
 const approvedOf = (k = key()) => rep(k)?.approved || [];
+const nearOf = (k = key()) => $("near")?.checked === false ? [] : SE.nearOf(rep(k));
+const autoOf = (k = key()) => [...approvedOf(k), ...nearOf(k)];
+const isExp = (s, k = key()) => !approvedOf(k).includes(s) && SE.isNear(rep(k)?.strategies?.[s]);
 function cfgOf(m, s) { const k = key(m), c = SE.cfgFor(m, base, tf(), s), r = rep(k)?.strategies?.[s || "combined"];
-  if (r && r.approved) { c.risk.reward_risk = r.rr; c.risk.atr_sl_mult = r.sl; if (!s || s === "combined") { c.threshold = r.threshold; c.min_agree = r.min_agree; } }
+  if (r && (r.approved || SE.isNear(r))) { c.risk.reward_risk = r.rr; c.risk.atr_sl_mult = r.sl; if (!s || s === "combined") { c.threshold = r.threshold; c.min_agree = r.min_agree; } }
   return c; }
 
 // ===== البيانات: بيتكوين من Binance Spot، والذهب والفضة والنفط من عقود Binance TradFi =====
@@ -54,7 +57,7 @@ async function candles(m, tf, total = 1500) {
 // auto: كل الاستراتيجيات المعتمدة لهذا السوق والإطار معاً — الإشارة من أي واحدة منها، والصفقة من آخر إشارة
 function analyze(m, D, mode) {
   const P = SE.prepare(D, SE.cfgFor(m, base, tf())), i = D.c.length - 1, comb = SE.signals(P, cfgOf(m, "combined"));
-  const list = mode === "auto" ? approvedOf(key(m)) : [mode];
+  const list = mode === "auto" ? autoOf(key(m)) : [mode];
   const runs = list.map(s => { const c = cfgOf(m, s); return { s, c, S: SE.signals(P, c) }; });
   const L = D.c.length, sig = new Array(L).fill(0), raw = new Array(L).fill(0), who = new Array(L).fill(null);
   for (let j = 0; j < L; j++) for (const r of runs) { if (!raw[j] && r.S.raw[j]) raw[j] = r.S.raw[j]; if (!sig[j] && r.S.sig[j]) { sig[j] = r.S.sig[j]; who[j] = r; } }
@@ -105,7 +108,8 @@ async function notify(title, body) {
 function alertCheck(m, A) {
   for (const r of A.firing) { const k = `al:${m}:${tf()}:${r.s}:${A.P.D.t[A.i]}`; if (store.get(k)) continue; store.set(k, 1);
     const T = tradeOf(A.P, r.S.sig, r.c, A.i, r.s);
-    notify(`⚡ ${T.d > 0 ? "🟢 شراء" : "🔴 بيع"} ${SE.MARKETS[m].name} (${tf()}) — ${SE.NAMES[r.s]}`, `دخول ${fmt(T.en)} | وقف ${fmt(T.sl)}\nالأهداف: ${T.tps.map(x => fmt(x)).join(" / ")}`); }
+    const ex = isExp(r.s, key(m));
+    notify(`${ex ? "⚠️ تجريبية · " : "⚡ "}${T.d > 0 ? "🟢 شراء" : "🔴 بيع"} ${SE.MARKETS[m].name} (${tf()}) — ${SE.NAMES[r.s]}`, `${ex ? "غير مثبتة — قلّل الحجم أو جرّبها ورقياً\n" : ""}دخول ${fmt(T.en)} | وقف ${fmt(T.sl)}\nالأهداف: ${T.tps.map(x => fmt(x)).join(" / ")}`); }
 }
 
 // ===== شاشة الإشارة =====
@@ -124,19 +128,20 @@ function render() {
   const v = raw > 0 ? ["شراء", "buy"] : raw < 0 ? ["بيع", "sell"] : ["انتظار", "wait"], sc = A.comb.score[i];
   $("price").textContent = `${SE.MARKETS[m].name} · ${R.src} · ${fmt(R.live)}`;
   $("verdict").textContent = v[0]; $("verdict").className = "verdict " + v[1];
-  const nm = A.mode === "auto" ? (A.runs.length ? `${A.runs.length} استراتيجية معتمدة` : "لا توجد استراتيجية معتمدة") : SE.NAMES[A.mode];
+  const nm = A.mode === "auto" ? (A.runs.length ? `${approvedOf(key(m)).length} معتمدة + ${A.runs.length - approvedOf(key(m)).length} تجريبية` : "لا توجد استراتيجية معتمدة أو قريبة") : SE.NAMES[A.mode];
   $("sub").textContent = !A.ses ? "خارج جلسة السيولة (لندن/نيويورك 7:00–20:00 UTC) — لا صفقات" : !A.vol ? "التقلب غير مناسب الآن (هادئ جداً أو عنيف جداً)" :
-    raw ? `${A.fresh ? "⚡ إشارة جديدة الآن" : "الإشارة قائمة"} — ${SE.NAMES[(A.runs.find(r => r.S.raw[i]) || a).s]}` :
-    A.mode === "auto" && !A.runs.length ? "لم تجتز أي استراتيجية الاختبار على هذا السوق والإطار — جرّب إطاراً آخر" : `لا توجد إشارة (${nm})`;
+    raw ? `${A.fresh ? "⚡ إشارة جديدة الآن" : "الإشارة قائمة"} — ${SE.NAMES[(A.runs.find(r => r.S.raw[i]) || a).s]}${isExp((A.runs.find(r => r.S.raw[i]) || a).s, key(m)) ? " ⚠️ تجريبية غير مثبتة" : ""}` :
+    A.mode === "auto" && !A.runs.length ? "لا توجد استراتيجية معتمدة أو قريبة من النجاح على هذا السوق والإطار — جرّب إطاراً آخر" : `لا توجد إشارة (${nm})`;
   $("needle").style.left = (50 - 50 * sc) + "%";
   const c = a?.c || cfgOf(m), sd = A.atr * c.risk.atr_sl_mult;
   $("plan").innerHTML = [["توافق المدارس", sc.toFixed(2)], ["اتجاه الإطار الأعلى", A.htf > 0 ? "صاعد" : A.htf < 0 ? "هابط" : "محايد"], ["مسافة الوقف", fmt(sd)]]
     .map(([x, y]) => `<div><b>${esc(y)}</b><span>${x}</span></div>`).join("");
   tick(); renderTrade(A.runs.length ? lastTrade(A) : null, SE.MARKETS[m].name, R.live);
-  $("votes").innerHTML = SE.SCHOOLS.map(s => { const x = A.P.votes[s][i], col = x > 0 ? "var(--buy)" : "var(--sell)", ok = approvedOf().includes(s);
-    return `<div class="vote"><span>${ok ? "✓ " : ""}${SE.NAMES[s]}</span><div class="bar"><i style="background:${col};${x >= 0 ? "right:50%" : "left:50%"};width:${Math.abs(x) * 50}%"></i></div><em>${x > 0 ? "+" : ""}${x.toFixed(2)}</em></div>`; }).join("");
+  $("votes").innerHTML = SE.SCHOOLS.map(s => { const x = A.P.votes[s][i], col = x > 0 ? "var(--buy)" : "var(--sell)", ok = approvedOf().includes(s), nr = nearOf().includes(s);
+    return `<div class="vote"><span>${ok ? "✓ " : nr ? "⚠️ " : ""}${SE.NAMES[s]}</span><div class="bar"><i style="background:${col};${x >= 0 ? "right:50%" : "left:50%"};width:${Math.abs(x) * 50}%"></i></div><em>${x > 0 ? "+" : ""}${x.toFixed(2)}</em></div>`; }).join("");
   const r = rep(); $("opt-note").textContent = !r ? "لم يُبحث هذا السوق والإطار بعد — اضغط «ابحث عن أفضل استراتيجية» في تبويب الاستراتيجيات." :
-    r.approved.length ? `المعتمدة هنا (${r.src}): ${r.approved.map(s => SE.NAMES[s]).join("، ")}.` : `بحث ${r.src}: لم تجتز أي استراتيجية الاختبار على ${SE.MARKETS[m].name} ${tf()}.`;
+    (r.approved.length ? `المعتمدة هنا (${r.src}): ${r.approved.map(s => SE.NAMES[s]).join("، ")}.` : `بحث ${r.src}: لم تجتز أي استراتيجية الاختبار على ${SE.MARKETS[m].name} ${tf()}.`) +
+    (nearOf().length ? ` ⚠️ تجريبية (الأقرب للنجاح، غير مثبتة): ${nearOf().map(s => SE.NAMES[s]).join("، ")}.` : "");
 }
 function tick() { if (!last) return; const ms = TFMS[tf()], left = Math.max(0, last.R.openT + ms - Date.now()), s = Math.ceil(left / 1000);
   $("info").innerHTML = [["إغلاق الشمعة بعد", `<span class="cd">${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</span>`],
@@ -182,8 +187,8 @@ function renderReport() {
   el.innerHTML = `<h2>تقرير الاستراتيجيات — ${SE.MARKETS[cur].name} ${tf()}</h2>
     <p class="note" style="margin-top:-6px">${r.bars} شمعة (${r.days} يوم) · المصدر: ${r.src} · ${new Date(r.at).toLocaleString("ar")}. النتائج على بيانات لم ترها الاستراتيجية (فترتان)، بعد السبريد.</p>
     <div class="scroll"><table><tr><th>الاستراتيجية</th><th>صفقات</th><th>ربح%</th><th>معامل</th><th>R</th></tr>${rows.map(({ s, x }) => !x.oos ? `<tr><td>${SE.NAMES[s]}</td><td colspan="4" class="note">صفقات غير كافية</td></tr>` :
-      `<tr><td>${x.approved ? "✅ " : ""}${SE.NAMES[s]}</td><td>${x.oos.trades_all}</td><td>${x.oos.win_rate}</td><td class="${x.oos.profit_factor > 1 ? "buy" : "sell"}">${isFinite(x.oos.profit_factor) ? x.oos.profit_factor : "∞"}</td><td>${x.oos.expectancy_r}</td></tr>`).join("")}</table></div>
-    <p class="note">✅ = اجتازت الاختبار على الفترتين، ويستخدمها البوت تلقائياً ويرسل إشعاراتها. الباقي معروض للشفافية فقط.</p>`;
+      `<tr><td>${x.approved ? "✅ " : SE.isNear(x) ? "⚠️ " : ""}${SE.NAMES[s]}</td><td>${x.oos.trades_all}</td><td>${x.oos.win_rate}</td><td class="${x.oos.profit_factor > 1 ? "buy" : "sell"}">${isFinite(x.oos.profit_factor) ? x.oos.profit_factor : "∞"}</td><td>${x.oos.expectancy_r}</td></tr>`).join("")}</table></div>
+    <p class="note">✅ = اجتازت الاختبار على الفترتين، ويستخدمها البوت تلقائياً ويرسل إشعاراتها. ⚠️ = الأقرب للنجاح: ربحت على الفترتين بهامش أصغر من معيار الاعتماد — تُرسل إشعاراتها مع تحذير «تجريبية» (يمكن إيقافها من الإعدادات). الباقي معروض للشفافية فقط.</p>`;
 }
 async function research() {
   const b = $("resbtn"), t = b.textContent; b.disabled = true; b.innerHTML = '<span class="spin"></span> جلب البيانات…';
@@ -211,7 +216,7 @@ function saveSettings() { FE.forEach(([k]) => base[k] = +$("c-" + k).value); bas
 
 // ===== مراقبة الأسواق الأربعة =====
 async function watchAll() { if (!$("watch").checked || document.hidden) return;
-  for (const m of MK) { if (m === cur || !approvedOf(key(m)).length) continue; try { const R = await candles(m, tf(), 600); alertCheck(m, analyze(m, R.D, "auto")); } catch {} } }
+  for (const m of MK) { if (m === cur || !autoOf(key(m)).length) continue; try { const R = await candles(m, tf(), 600); alertCheck(m, analyze(m, R.D, "auto")); } catch {} } }
 
 // ===== التنقل =====
 const TABS = [["signal", "الإشارة", "M13 2L4 14h7l-1 8 9-12h-7z"], ["test", "الاستراتيجيات", "M4 20V10M10 20V4M16 20v-7M22 20H2"],
@@ -221,11 +226,11 @@ $("nav").onclick = e => { const b = e.target.closest("button"); if (!b) return; 
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + b.dataset.v)); if (b.dataset.v === "paper") renderPaper(); if (b.dataset.v === "test") renderReport(); if (b.dataset.v === "set") renderSettings(); scrollTo(0, 0); };
 const drawChips = () => $("mk").innerHTML = MK.map(m => `<button data-m="${m}" class="${m === cur ? "on" : ""}">${SE.MARKETS[m].name}</button>`).join("");
 drawChips();
-$("strat").innerHTML = `<option value="auto">تلقائي: الاستراتيجيات المعتمدة فقط</option>` + SE.STRATS.map(s => `<option value="${s}">${SE.NAMES[s]}</option>`).join("");
+$("strat").innerHTML = `<option value="auto">تلقائي: المعتمدة + الأقرب للنجاح ⚠️</option>` + SE.STRATS.map(s => `<option value="${s}">${SE.NAMES[s]}</option>`).join("");
 $("mk").onclick = e => { const b = e.target.closest("button"); if (!b) return; cur = b.dataset.m; store.set("mk", cur); drawChips(); last = null; renderReport(); refresh(); };
-const ui = store.get("ui", {}); if (ui.tf) $("tf").value = ui.tf; if (ui.strat) $("strat").value = ui.strat; $("autopaper").checked = !!ui.autopaper; $("watch").checked = ui.watch !== false;
-const saveUi = () => store.set("ui", { tf: tf(), strat: $("strat").value, autopaper: $("autopaper").checked, watch: $("watch").checked });
-$("tf").onchange = () => { saveUi(); renderReport(); refresh(); }; $("strat").onchange = () => { saveUi(); refresh(); }; $("watch").onchange = saveUi;
+const ui = store.get("ui", {}); if (ui.tf) $("tf").value = ui.tf; if (ui.strat) $("strat").value = ui.strat; $("autopaper").checked = !!ui.autopaper; $("watch").checked = ui.watch !== false; if ($("near")) $("near").checked = ui.near !== false;
+const saveUi = () => store.set("ui", { tf: tf(), strat: $("strat").value, autopaper: $("autopaper").checked, watch: $("watch").checked, near: $("near")?.checked !== false });
+$("tf").onchange = () => { saveUi(); renderReport(); refresh(); }; $("strat").onchange = () => { saveUi(); refresh(); }; $("watch").onchange = saveUi; $("near").onchange = () => { saveUi(); refresh(true); };
 $("autopaper").onchange = () => { saveUi(); if ($("autopaper").checked) paper.key = ""; refresh(true); renderPaper(); };
 $("refresh").onclick = () => refresh(); $("resbtn").onclick = research;
 $("save").onclick = saveSettings; $("reset").onclick = () => { base = JSON.parse(JSON.stringify(SE.DEF)); store.set("cfg", base); renderSettings(); toast("تمت الاستعادة"); refresh(true); };
