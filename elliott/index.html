@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>موجات إليوت</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="إليوت">
+<meta name="theme-color" content="#07131f">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07131f;--card:#0e1d2c;--card2:#132639;--ink:#e6eef5;--mute:#8aa0b4;--line:#1e3347;--acc:#1fd6c4;--buy:#16c784;--sell:#ff5a5f;--warn:#f5b941;--blue:#4c9bff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",-apple-system,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:linear-gradient(180deg,#0b2236,#07131f);padding:calc(10px + env(safe-area-inset-top)) 14px 10px;position:sticky;top:0;z-index:6;border-bottom:1px solid var(--line)}
+header .row{display:flex;gap:8px;align-items:center}
+h1{font-size:20px;margin:0;flex:1;letter-spacing:.2px}h1 small{font-size:12px;color:var(--mute);font-weight:400;margin-inline-start:6px}
+.chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:10px}
+.chips button{background:var(--card2);color:var(--ink);font-size:13px;padding:7px 2px;border-radius:10px;min-height:44px;position:relative}
+.chips button.on{background:var(--acc);color:#04201d}
+.chips button i{position:absolute;top:4px;inset-inline-end:4px;width:7px;height:7px;border-radius:50%}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:44px;padding:10px 16px;background:var(--acc);color:#04201d;cursor:pointer}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input{font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--ink);padding:9px 10px;min-height:44px;width:100%;direction:ltr;text-align:left}
+main{max-width:760px;margin:0 auto;padding:12px 12px 0}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}h2 span{flex:1}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.tag{font-size:12px;font-weight:600;border-radius:20px;padding:2px 10px;background:var(--card2);color:var(--mute);white-space:nowrap}
+.tag.buy{background:#16c78422;color:var(--buy)}.tag.sell{background:#ff5a5f22;color:var(--sell)}.tag.warn{background:#f5b94122;color:var(--warn)}.tag.ok{background:#1fd6c422;color:var(--acc)}
+.buy{color:var(--buy)}.sell{color:var(--sell)}
+.tv{border-radius:12px;overflow:hidden;min-height:60px}
+#tape{min-height:46px;margin:-2px -2px 10px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+.hero .dir{font-size:34px;font-weight:700;line-height:1.1}
+.hero .ttl{font-size:15px;color:var(--mute)}
+.score{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:20px;background:conic-gradient(var(--acc) calc(var(--s)*1%),var(--card2) 0);position:relative}
+.score::before{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--card)}
+.score b{position:relative;line-height:1;text-align:center}.score b small{display:block;font-size:10px;color:var(--mute);font-weight:400}
+.lv{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;margin-top:12px}
+.lv>div{display:contents}
+.lv span{font-size:14px;color:var(--mute)}.lv b{direction:ltr;text-align:left;font-size:17px;font-variant-numeric:tabular-nums}
+.lv em{font-style:normal;font-size:13px;color:var(--mute);direction:ltr;text-align:left;font-variant-numeric:tabular-nums}
+.lv i{width:10px;height:10px;border-radius:3px}
+.lv .row{padding:7px 0;border-bottom:1px solid var(--line)}
+.ok-mark{color:var(--buy);font-weight:700}
+#chart{height:400px;margin:0 -6px;direction:ltr}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-inline-end:5px}
+.why{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.why li{font-size:12.5px;background:var(--card2);border-radius:8px;padding:4px 9px}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.kv div{background:var(--card2);border-radius:12px;padding:9px;text-align:center}
+.kv b{display:block;font-size:17px;font-variant-numeric:tabular-nums}.kv span{font-size:12px;color:var(--mute)}
+.mk{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.mk:last-child{border:0}.mk b{font-size:15px}.mk em{font-style:normal;direction:ltr;text-align:left;color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 5px;border-bottom:1px solid var(--line);text-align:start;font-variant-numeric:tabular-nums}
+th{color:var(--mute);font-weight:600;font-size:12.5px}
+.scroll{overflow-x:auto}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.sw input{width:24px;height:24px;min-height:0;flex:none}
+.field{display:grid;grid-template-columns:6em minmax(0,1fr);gap:10px;align-items:center;padding:5px 0}
+nav{position:fixed;bottom:0;inset-inline:0;background:#0b1928;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{background:none;color:var(--mute);border-radius:0;font-size:12px;padding:8px 2px;min-height:60px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:24px;height:24px}nav button.on{color:var(--acc)}
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top));inset-inline:14px;background:#123049;border:1px solid var(--acc);color:#fff;padding:12px 16px;border-radius:14px;z-index:9;display:none;box-shadow:0 8px 30px #0008}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #fff4;border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite;vertical-align:middle}
+@keyframes s{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+#tvchart{height:calc(100vh - 290px);min-height:420px}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--buy);margin-inline-end:6px;box-shadow:0 0 0 3px #16c78433}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><h1>🌊 موجات إليوت<small>إطار الساعة</small></h1><span id="status" style="font-size:12px;color:var(--mute)"></span></div>
+  <div class="chips" id="mk"></div>
+</header>
+<div id="toast" role="status"></div>
+<main>
+  <section class="view on" id="v-signal">
+    <div id="tape" class="tv"></div>
+    <div class="card" style="padding:6px 8px"><div id="quote" class="tv" style="min-height:120px"></div></div>
+    <div class="card" id="trade"></div>
+    <div class="card"><h2><span>النموذج الحي للصفقة</span><span class="tag" id="chartnote"></span></h2>
+      <div id="chart"></div>
+      <div class="legend"><span><i style="background:var(--blue)"></i>الدخول</span><span><i style="background:var(--sell)"></i>وقف الخسارة</span><span><i style="background:var(--buy)"></i>الأهداف</span><span><i style="background:var(--warn)"></i>عدّ الموجات</span><span><i style="background:#ffffff88"></i>المسار المتوقع</span></div>
+    </div>
+    <div class="card"><h2><span>رادار الأسواق</span></h2><div id="radar"></div></div>
+  </section>
+
+  <section class="view" id="v-tv">
+    <div class="card" style="padding:6px"><div id="tvchart" class="tv"></div></div>
+    <p class="note">شارت TradingView المباشر بالسعر الحقيقي اللحظي. يمكنك الرسم عليه وتغيير الإطار والمؤشرات.</p>
+  </section>
+
+  <section class="view" id="v-perf">
+    <div class="card"><h2><span>أداء القواعد على بيانات حقيقية</span></h2>
+      <p class="note" style="margin-top:-4px">نفس قواعد إليوت طُبّقت على كل شمعة ساعة في آخر سنتين تقريباً، بدون أي تحسين للمعاملات على هذه البيانات، وبعد السبريد والعمولة. الصفقة تُدار: ثلث عند كل هدف، والوقف للدخول بعد الهدف 1.</p>
+      <div class="scroll"><table id="perf"></table></div>
+      <p class="note">✅ = أداء تاريخي جيد (20 صفقة على الأقل، معامل ربح ≥ 1.2). ⚠️ = غير مثبت: إشعاراته تصل مع تحذير.</p></div>
+    <div class="card"><h2><span id="bytitle">حسب نوع الإعداد</span></h2><div class="scroll"><table id="by"></table></div></div>
+    <div class="card"><h2><span>آخر الفرص ونتائجها</span></h2><div class="scroll"><table id="hist"></table></div></div>
+  </section>
+
+  <section class="view" id="v-set">
+    <div class="card"><h2><span>الإشعارات</span></h2>
+      <p class="note" style="margin-top:-4px">الإشعارات الفورية تصل عبر تطبيق ntfy حتى والتطبيق مغلق: ماسح GitHub يفحص الأسواق الستة كل 15 دقيقة ويرسل كل فرصة جديدة مع الدخول والوقف والأهداف. الموضوع: <b id="topic">tawafuq-d05a335b7788</b></p>
+      <div class="sw"><label for="inapp">تنبيه داخل التطبيق وهو مفتوح</label><input type="checkbox" id="inapp" checked></div>
+      <button class="ghost" id="notif" style="width:100%">السماح بتنبيهات التطبيق</button></div>
+    <div class="card"><h2><span>رموز TradingView</span></h2>
+      <p class="note" style="margin-top:-4px">الرمز المعروض في شارت وأسعار TradingView لكل سوق. غيّره لرمز وسيطك إن أردت (مثال: OANDA:XAUUSD أو PEPPERSTONE:XAUUSD).</p>
+      <div id="syms"></div><button id="savesyms" style="width:100%;margin-top:8px">حفظ</button></div>
+    <div class="card"><h2><span>كيف يعمل التحليل</span></h2>
+      <p class="note">1) يحدد البوت القمم والقيعان المؤكدة (ZigZag بمقياس ATR) ويعدّ الموجات.<br>
+      2) يبحث مع اتجاه السوق فقط (اتجاه 4 ساعات + المتوسط 200) عن ثلاثة إعدادات: نهاية الموجة 2 للدخول في الموجة 3، نهاية الموجة 4 للدخول في الموجة 5، ونهاية التصحيح ABC.<br>
+      3) يتحقق من قواعد إليوت: الموجة 2 لا تكسر بداية الموجة 1، الموجة 4 لا تدخل منطقة الموجة 1، الموجة 3 ليست الأقصر، ونسب فيبوناتشي للتصحيح.<br>
+      4) يقيّم الإعداد من 100: الاتجاه، منطقة فيبوناتشي الذهبية، دايفرجنس RSI، زخم MACD، حجم التداول، العائد للمخاطرة. لا يرسل إلا ما يتجاوز 60.<br>
+      5) الوقف تحت نهاية الموجة التصحيحية، الهدف 1 = 1R، والهدفان 2 و3 من امتدادات فيبوناتشي للموجة.</p>
+      <p class="note">⚠️ لا توجد طريقة تضمن صفقات ناجحة. أرقام الأداء تاريخية ولا تعني نتائج مستقبلية. التحليل على أسعار العقود الآجلة (الذهب والفضة والنفط والمؤشرات)، وقد تختلف قليلاً عن سعر وسيطك: اعتمد المسافات بالنقاط.</p></div>
+  </section>
+</main>
+<nav id="nav"></nav>
+<script src="vendor/lightweight-charts.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
