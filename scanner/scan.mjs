@@ -88,7 +88,7 @@ for (const m of W.markets) {
     // 2) توافق عدد كبير من المدارس (حتى لو لم تكتمل باقي الشروط)
     else if (agree >= W.alert_min_agree && !(st.agreeDir === dir && st.agreeOn)) {
       await notify(`📊 ${agree} مدارس تتفق على ${dir > 0 ? "الشراء" : "البيع"} — ${m.name}`,
-        `السعر ${fmt(price)} | قوة التوافق ${S.score[i].toFixed(2)}\n${plan(dir)}`, ["bar_chart"]);
+        `السعر ${fmt(price)} | قوة التوافق ${S.score[i].toFixed(2)}\n${plan(dir)}${o.approved ? "" : "\n⚠️ تنبيه توافق فقط — هذا السوق لم يجتز الاختبار على بيانات جديدة"}`, ["bar_chart"]);
     }
     st.agreeOn = agree >= W.alert_min_agree; st.agreeDir = dir; state[m.id] = st;
     console.log(m.id, "ok", D.c.length, "bars, score", S.score[i].toFixed(2), "agree", aL, aS, "approved", !!o.approved);
